@@ -1,0 +1,10 @@
+# Shared by firmware/ and agent/. Run `mise run format`.
+# Stable options only, so stable and nightly rustfmt format the same way.
+edition = "2024"
+tab_spaces = 2
+max_width = 100
+use_small_heuristics = "Max"
+chain_width = 30
+fn_call_width = 30
+struct_lit_width = 0
+reorder_imports = true

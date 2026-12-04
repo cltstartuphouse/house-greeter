@@ -1,8 +1,9 @@
 # Install everything: `mise install && mise run setup`. See all tasks: `mise tasks`.
 
 [tools]
-rust = "stable"            # agent/ (firmware/ pins its own nightly, see below)
-"cargo:ravedude" = "0.3"   # flashes the Arduino with `cargo run`
+rust = "stable"          # agent/ (firmware/ pins its own nightly, see below)
+"cargo:ravedude" = "0.3" # flashes the Arduino with `cargo run`
+taplo = "0.10.0"         # formats TOML files
 
 [settings]
 # Lets firmware/rust-toolchain.toml pick the nightly the AVR build needs.
@@ -38,12 +39,25 @@ run = "cargo run -q -- --list-ports"
 [tasks."firmware:check"]
 description = "Type-check the firmware (no board or avr-gcc needed)"
 dir = "firmware"
-run = "env -u RUSTUP_TOOLCHAIN cargo check"  # use firmware/rust-toolchain.toml
+# `env -u` drops mise's stable toolchain so firmware/rust-toolchain.toml's nightly is used.
+run = "env -u RUSTUP_TOOLCHAIN cargo check"
 
 [tasks."firmware:flash"]
 description = "Build the firmware, flash the plugged-in Arduino and open its serial console"
 dir = "firmware"
 run = "env -u RUSTUP_TOOLCHAIN cargo run --release"
+
+[tasks.format]
+description = "Format the Rust (rustfmt.toml) and TOML (taplo.toml) files"
+run = ["cd agent && cargo fmt", "cd firmware && env -u RUSTUP_TOOLCHAIN cargo fmt", "taplo format"]
+
+[tasks."format:check"]
+description = "Check formatting without changing anything"
+run = [
+  "cd agent && cargo fmt --check",
+  "cd firmware && env -u RUSTUP_TOOLCHAIN cargo fmt --check",
+  "taplo format --check",
+]
 
 [tasks.test]
 description = "Run the agent's tests and check the firmware"

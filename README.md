@@ -54,6 +54,7 @@ mise install          # Rust (stable for the agent, pinned nightly for the firmw
 mise run agent:sim    # try the greeter with no board: type "arrival" or a question
 mise run setup        # once, before flashing: avr-gcc and avrdude
 mise run firmware:flash
+mise run format       # before you commit: Rust (rustfmt.toml) and TOML (taplo.toml)
 mise tasks            # everything else
 ```
 

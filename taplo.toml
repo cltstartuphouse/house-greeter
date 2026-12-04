@@ -1,0 +1,7 @@
+# taplo formats the repo's TOML files (`mise run format`). Build output is left alone.
+include = ["**/*.toml"]
+exclude = ["**/target/**"]
+
+[formatting]
+indent_string = "  "
+column_width = 100
