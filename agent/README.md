@@ -22,7 +22,7 @@ The board has no Rust toolchain. The agent cross-compiles on your machine (with 
 
 ```bash
 mise run setup              # adb
-mise run agent:deploy       # build, then copy to ~/house-greeter on the board
+mise run deploy             # build the agent and server, copy to ~/house-greeter on the board
 mise run firmware:flash     # the microcontroller side (see firmware/README.md first)
 mise run board:router-stop  # free /dev/ttyHS1 from Arduino's router (asks for the board's password)
 mise run board:agent        # run it; type a question any time

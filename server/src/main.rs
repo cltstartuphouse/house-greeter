@@ -1,9 +1,11 @@
-//! Runs the server: reads the settings, loads the FAQ, and serves until stopped (Ctrl-C).
+//! Runs the server: reads the settings, loads the FAQ and greetings, and serves the web page and
+//! the API until stopped (Ctrl-C).
 
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use greeter_agent::faq::{self, Faq};
+use greeter_agent::greetings::Greetings;
 use greeter_server::config::Config;
 use greeter_server::state::AppState;
 
@@ -49,8 +51,10 @@ async fn main() -> ExitCode {
     config.addr
   );
 
+  let greetings = Greetings::load(&config.docs);
   let app = greeter_server::app(AppState {
     faq: Arc::new(faq),
+    greetings: Arc::new(greetings),
   });
   let shutdown = async {
     let _ = tokio::signal::ctrl_c().await;

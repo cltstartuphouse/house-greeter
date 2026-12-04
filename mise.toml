@@ -55,9 +55,13 @@ run = "firmware/scripts/flash.sh"
 description = "Open a shell on the UNO Q's Linux side over USB-C"
 run = "adb shell"
 
-[tasks."agent:deploy"]
-description = "Cross-compile the agent and copy it to ~/house-greeter on the UNO Q"
-run = "agent/scripts/deploy.sh"
+[tasks.deploy]
+description = "Cross-compile the agent and the server and copy them to ~/house-greeter on the UNO Q"
+run = "scripts/deploy.sh"
+
+[tasks."board:server"]
+description = "Run the deployed server on the UNO Q, reachable from the house network on port 8080"
+run = "adb shell -t 'cd ~/house-greeter && GREETER_ADDR=0.0.0.0:8080 GREETER_DOCS=docs ./greeter-server'"
 
 [tasks."board:agent"]
 description = "Run the deployed agent on the UNO Q, reading the microcontroller (stop the router first)"

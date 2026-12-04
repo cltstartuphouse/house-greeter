@@ -6,7 +6,7 @@
 use axum::extract::State;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use greeter_agent::faq::NO_ANSWER;
+use greeter_agent::faq::{Faq, NO_ANSWER};
 
 use crate::error::ApiError;
 use crate::state::AppState;
@@ -29,7 +29,14 @@ async fn ask(
       "the question is blank".to_string(),
     ));
   }
-  let answer = match state.faq.answer(question) {
+  Ok(Json(answer(
+    &state.faq, question,
+  )))
+}
+
+/// What the greeter says to `question`. The web page answers the same way.
+pub fn answer(faq: &Faq, question: &str) -> Answer {
+  match faq.answer(question) {
     Some(entry) => Answer {
       answer: entry.answer.clone(),
       matched: Some(entry.question.clone()),
@@ -38,8 +45,7 @@ async fn ask(
       answer: NO_ANSWER.to_string(),
       matched: None,
     },
-  };
-  Ok(Json(answer))
+  }
 }
 
 async fn questions(State(state): State<AppState>) -> Json<Vec<String>> {
@@ -55,27 +61,17 @@ async fn questions(State(state): State<AppState>) -> Json<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-  use std::sync::Arc;
-
   use axum::body::Body;
   use axum::http::{Request, StatusCode, header};
-  use greeter_agent::faq::Faq;
   use tower::ServiceExt as _;
 
-  use crate::state::AppState;
   use crate::wire::Answer;
 
   const SAMPLE: &str =
     "## Where do I park?\n\nBehind the house.\n\n## What's the wifi?\n\nAsk a host.\n";
 
-  fn app() -> axum::Router {
-    crate::app(AppState {
-      faq: Arc::new(Faq::parse(SAMPLE)),
-    })
-  }
-
   async fn send(request: Request<Body>) -> (StatusCode, Vec<u8>) {
-    let response = app()
+    let response = crate::routes::test_app(SAMPLE)
       .oneshot(request)
       .await
       .unwrap();

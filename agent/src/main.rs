@@ -11,6 +11,7 @@ use std::{env, fs, process, thread};
 
 use greeter_agent::DEFAULT_DOCS_DIR;
 use greeter_agent::faq::{self, Faq};
+use greeter_agent::greetings::Greetings;
 use greeter_agent::protocol::Event;
 
 /// Must match BAUD in firmware/src/main.rs.
@@ -62,7 +63,7 @@ fn main() {
     &docs,
     flag_value("--faq").map(PathBuf::from),
   );
-  let greetings = load_greetings(&docs);
+  let greetings = Greetings::load(&docs);
   let (tx, rx) = mpsc::channel::<Input>();
 
   if args
@@ -80,15 +81,12 @@ fn main() {
     process::exit(2);
   }
 
-  let mut next_greeting = 0;
   for input in rx {
     match input {
       Input::Event(Event::Ready) => println!("[board] ready"),
       Input::Event(Event::Arrival) => {
         // Everyone gets the same treatment: no names, nothing recorded.
-        let line = &greetings[next_greeting % greetings.len()];
-        next_greeting += 1;
-        say(line);
+        say(greetings.next());
       }
       Input::Event(Event::Clear) => println!("[board] doorway clear"),
       // Push-to-talk: the mic would only be on between down and up (issue #6).
@@ -128,18 +126,6 @@ fn load_faq(docs: &Path, path: Option<PathBuf>) -> Faq {
       process::exit(1);
     }
   }
-}
-
-/// One greeting per line in docs/greetings.txt; lines starting with # are comments.
-fn load_greetings(docs: &Path) -> Vec<String> {
-  let lines: Vec<String> = fs::read_to_string(docs.join("greetings.txt"))
-    .unwrap_or_default()
-    .lines()
-    .map(str::trim)
-    .filter(|l| !l.is_empty() && !l.starts_with('#'))
-    .map(String::from)
-    .collect();
-  if lines.is_empty() { vec!["Welcome to CLT Startup House!".to_string()] } else { lines }
 }
 
 /// Reads typed lines. In simulate mode, lines that look like events become events.

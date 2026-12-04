@@ -45,7 +45,7 @@ sensor, button ─▶│ STM32U585 (firmware/) ──/dev/ttyHS1──▶ Linux 
 
 - **[firmware/](firmware/README.md)** runs on the microcontroller, in Rust with Embassy. It senses and sends events, and knows nothing about who is there.
 - **[agent/](agent/README.md)** runs on the board's Linux side. It greets people and answers questions. Anything that needs the network or a lot of memory goes here. It also runs on a laptop, with no board, in `--simulate` mode.
-- **[server/](server/README.md)** is a small HTTP API (axum) that answers questions from the same FAQ, for anything that wants to ask the greeter over the network.
+- **[server/](server/README.md)** serves the greeter's web page (Leptos, rendered on the server) and a small JSON API (axum). The page's **Someone's here** button and question box answer from the same FAQ and greetings.
 
 ## Run it
 
@@ -55,8 +55,8 @@ Install [mise](https://mise.jdx.dev), then from the repo root:
 mise install          # Rust with both board targets, the cross-linker and taplo
 mise run agent:sim    # try the greeter with no board: type "arrival" or a question
 mise run setup        # once: adb, to reach the board over USB-C
-mise run agent:deploy # put the agent on the board
-mise run server:run   # the HTTP API on localhost:8080
+mise run deploy       # put the agent and server on the board
+mise run server:run   # the web page and API on http://localhost:8080
 mise run format       # before you commit: Rust (rustfmt.toml) and TOML (taplo.toml)
 mise tasks            # everything else
 ```
