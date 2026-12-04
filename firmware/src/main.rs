@@ -1,80 +1,75 @@
-//! House greeter firmware.
+//! House greeter firmware for the Arduino UNO Q's microcontroller (STM32U585).
 //!
 //! Watches the door with an HC-SR04 distance sensor and reads a push-to-talk
-//! button, then reports what happened to the agent as one line of text per
-//! event over USB serial (57600 baud). See ../README.md for the protocol.
+//! button, then reports each event as one line of text to the board's Linux
+//! side over the internal serial link (LPUART1, /dev/ttyHS1 on Linux, 115200
+//! baud). See ../README.md for the protocol.
 //!
-//! Wiring (Arduino Uno):
-//!   D2  -> HC-SR04 TRIG
-//!   D3  <- HC-SR04 ECHO
-//!   D4  <- push button to GND (uses the internal pull-up)
-//!   D13 -> on-board LED, lit while someone is at the door
+//! Wiring (UNO Q header pin -> STM32 pin):
+//!   D2  -> PB3   HC-SR04 TRIG
+//!   D3  <- PB0   HC-SR04 ECHO
+//!   D4  <- PA12  push button to GND (uses the internal pull-up)
+//!   LED3 green (PH11, on the board): lit while someone is at the door
 //!
 //! It only measures distance. It never knows who is there.
 #![no_std]
 #![no_main]
 
-use arduino_hal::prelude::*;
+use embassy_executor::Spawner;
+use embassy_stm32::exti::{self, ExtiInput};
+use embassy_stm32::gpio::{Input, Level, Output, Pull, Speed};
+use embassy_stm32::mode::Async;
+use embassy_stm32::usart::{self, UartTx};
+use embassy_stm32::{bind_interrupts, interrupt};
+use embassy_time::{Duration, Instant, Timer, with_timeout};
 use panic_halt as _;
 
 /// Closer than this counts as "someone is at the door".
-const NEAR_CM: u16 = 100;
+const NEAR_CM: u64 = 100;
 /// How many readings in a row must agree before we change our mind.
 /// Stops one noisy reading from causing a false arrival.
 const READINGS_TO_CHANGE: u8 = 3;
 /// Pause between loops. The HC-SR04 wants at least 60 ms between pings,
 /// and it also debounces the button.
-const LOOP_MS: u32 = 60;
-/// Timer1 counts every 4 µs (16 MHz / 64), so 50_000 counts is 200 ms.
-const TIMEOUT_COUNTS: u16 = 50_000;
+const LOOP_MS: u64 = 60;
+/// The HC-SR04's echo pulse lasts at most ~38 ms; longer means nothing is there.
+const ECHO_TIMEOUT: Duration = Duration::from_millis(40);
+/// Baud rate of the link to Linux. The agent opens /dev/ttyHS1 at the same rate.
+const BAUD: u32 = 115_200;
 
-#[arduino_hal::entry]
-fn main() -> ! {
-  let dp = arduino_hal::Peripherals::take().unwrap();
-  let pins = arduino_hal::pins!(dp);
-  let mut serial = arduino_hal::default_serial!(dp, pins, 57600);
+bind_interrupts!(struct Irqs {
+  EXTI0 => exti::InterruptHandler<interrupt::typelevel::EXTI0>;
+});
 
-  let mut led = pins.d13.into_output();
-  let mut trig = pins.d2.into_output();
-  let echo = pins.d3; // inputs by default
-  let button = pins.d4.into_pull_up_input();
+#[embassy_executor::main]
+async fn main(_spawner: Spawner) -> ! {
+  let p = embassy_stm32::init(Default::default());
 
-  let timer1 = dp.TC1;
-  timer1
-    .tccr1b()
-    .write(|w| w.cs1().prescale_64());
-
-  // Returns the distance in cm, or None if nothing echoed back in time.
-  let mut distance_cm = || -> Option<u16> {
-    timer1
-      .tcnt1()
-      .write(|w| w.set(0));
-    trig.set_high();
-    arduino_hal::delay_us(10);
-    trig.set_low();
-
-    while echo.is_low() {
-      if timer1.tcnt1().read().bits() >= TIMEOUT_COUNTS {
-        return None;
-      }
-    }
-    timer1
-      .tcnt1()
-      .write(|w| w.set(0));
-    while echo.is_high() {
-      if timer1.tcnt1().read().bits() >= TIMEOUT_COUNTS {
-        return None;
-      }
-    }
-    let micros = timer1
-      .tcnt1()
-      .read()
-      .bits()
-      .saturating_mul(4);
-    Some(micros / 58) // sound covers ~1 cm out and back every 58 µs
+  let mut link_config = usart::Config::default();
+  link_config.baudrate = BAUD;
+  let mut link = UartTx::new_blocking(p.LPUART1, p.PG7, link_config).unwrap();
+  let mut send = |line: &str| {
+    // A write only fails on a misconfigured UART; there's no one to tell, so carry on.
+    let _ = link.blocking_write(line.as_bytes());
+    let _ = link.blocking_write(b"\n");
   };
 
-  ufmt::uwriteln!(&mut serial, "ready\r").unwrap_infallible();
+  // The board's LEDs are active-low: High is off.
+  let mut led = Output::new(
+    p.PH11,
+    Level::High,
+    Speed::Low,
+  );
+  let mut trig = Output::new(p.PB3, Level::Low, Speed::Low);
+  let mut echo = ExtiInput::new(
+    p.PB0,
+    p.EXTI0,
+    Pull::None,
+    Irqs,
+  );
+  let button = Input::new(p.PA12, Pull::Up);
+
+  send("ready");
 
   let mut present = false;
   let mut disagreeing: u8 = 0;
@@ -82,7 +77,7 @@ fn main() -> ! {
 
   loop {
     // Presence: only flip after several readings agree.
-    let near = matches!(distance_cm(), Some(cm) if cm < NEAR_CM);
+    let near = matches!(distance_cm(&mut trig, &mut echo).await, Some(cm) if cm < NEAR_CM);
     if near == present {
       disagreeing = 0;
     } else {
@@ -91,11 +86,11 @@ fn main() -> ! {
         present = near;
         disagreeing = 0;
         if present {
-          led.set_high();
-          ufmt::uwriteln!(&mut serial, "arrival\r").unwrap_infallible();
-        } else {
           led.set_low();
-          ufmt::uwriteln!(&mut serial, "clear\r").unwrap_infallible();
+          send("arrival");
+        } else {
+          led.set_high();
+          send("clear");
         }
       }
     }
@@ -104,13 +99,32 @@ fn main() -> ! {
     let pressed = button.is_low();
     if pressed != was_pressed {
       was_pressed = pressed;
-      if pressed {
-        ufmt::uwriteln!(&mut serial, "ptt down\r").unwrap_infallible();
-      } else {
-        ufmt::uwriteln!(&mut serial, "ptt up\r").unwrap_infallible();
-      }
+      send(if pressed { "ptt down" } else { "ptt up" });
     }
 
-    arduino_hal::delay_ms(LOOP_MS);
+    Timer::after_millis(LOOP_MS).await;
   }
+}
+
+/// One HC-SR04 ping. Returns the distance in cm, or None if nothing echoed back in time.
+async fn distance_cm(trig: &mut Output<'_>, echo: &mut ExtiInput<'_, Async>) -> Option<u64> {
+  trig.set_high();
+  Timer::after_micros(10).await;
+  trig.set_low();
+
+  with_timeout(
+    ECHO_TIMEOUT,
+    echo.wait_for_rising_edge(),
+  )
+  .await
+  .ok()?;
+  let start = Instant::now();
+  with_timeout(
+    ECHO_TIMEOUT,
+    echo.wait_for_falling_edge(),
+  )
+  .await
+  .ok()?;
+  // Sound covers ~1 cm out and back every 58 µs.
+  Some(start.elapsed().as_micros() / 58)
 }

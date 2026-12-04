@@ -32,31 +32,36 @@ People walk in and don't know where to go, what's on tonight, where the coffee i
 
 The house has Arduinos you can build with tonight. They belong to the house: build with them here and leave them here. Commit source code only, never compiled firmware.
 
-The starting point assumes an **Arduino Uno** with an **HC-SR04 distance sensor** and a **push button**. Confirm this against the boards the house actually has. Switching boards takes three lines (see [firmware/README.md](firmware/README.md)).
+The greeter runs on an **[Arduino UNO Q](https://docs.arduino.cc/hardware/uno-q/)** (the 4 GB model). It's two computers on one board: a Qualcomm chip running Debian Linux, and an STM32U585 microcontroller for the sensors. Starting parts: an **HC-SR04 distance sensor** and a **push button**. Wiring is in [firmware/README.md](firmware/README.md).
 
 ## How it fits together
 
 ```
-sensor + button ──▶ Arduino (firmware/) ──USB serial──▶ laptop (agent/) ──▶ greeting / answer
-                                         "arrival"            reads docs/faq.local.md,
-                                         "ptt down"           docs/greetings.txt
+                 ┌──────────────────────── Arduino UNO Q ────────────────────────┐
+sensor, button ─▶│ STM32U585 (firmware/) ──/dev/ttyHS1──▶ Linux (agent/) ─▶ greeting / answer
+                 │  "arrival", "ptt down"                  reads docs/faq.local.md │
+                 └───────────────────────────────────────────────────────────────┘
 ```
 
-- **[firmware/](firmware/README.md)** runs on the Arduino. It senses and sends events, and knows nothing about who is there.
-- **[agent/](agent/README.md)** runs on a laptop or mini PC. It greets people and answers questions. Anything that needs the network or a lot of memory goes here.
+- **[firmware/](firmware/README.md)** runs on the microcontroller, in Rust with Embassy. It senses and sends events, and knows nothing about who is there.
+- **[agent/](agent/README.md)** runs on the board's Linux side. It greets people and answers questions. Anything that needs the network or a lot of memory goes here. It also runs on a laptop, with no board, in `--simulate` mode.
+- **[server/](server/README.md)** is a small HTTP API (axum) that answers questions from the same FAQ, for anything that wants to ask the greeter over the network.
 
 ## Run it
 
 Install [mise](https://mise.jdx.dev), then from the repo root:
 
 ```bash
-mise install          # Rust (stable for the agent, pinned nightly for the firmware) and ravedude
+mise install          # Rust with both board targets, the cross-linker and taplo
 mise run agent:sim    # try the greeter with no board: type "arrival" or a question
-mise run setup        # once, before flashing: avr-gcc and avrdude
-mise run firmware:flash
+mise run setup        # once: adb, to reach the board over USB-C
+mise run agent:deploy # put the agent on the board
+mise run server:run   # the HTTP API on localhost:8080
 mise run format       # before you commit: Rust (rustfmt.toml) and TOML (taplo.toml)
 mise tasks            # everything else
 ```
+
+To run the whole thing on the board, see [agent/README.md](agent/README.md#on-the-uno-q).
 
 ## Privacy rules
 

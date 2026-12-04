@@ -5,6 +5,17 @@
 //! words with the question wins. Swap this out for something smarter later
 //! (issue #4).
 
+use std::path::{Path, PathBuf};
+
+/// What the greeter says when nothing in the FAQ matches.
+pub const NO_ANSWER: &str = "I don't know that one yet. Find a host and they'll help you out.";
+
+/// The FAQ to read from `docs`: the private faq.local.md when it's there, else the example.
+pub fn default_path(docs: &Path) -> PathBuf {
+  let local = docs.join("faq.local.md");
+  if local.exists() { local } else { docs.join("faq.example.md") }
+}
+
 pub struct Entry {
   pub question: String,
   pub answer: String,
@@ -56,6 +67,14 @@ impl Faq {
 
   pub fn len(&self) -> usize {
     self.entries.len()
+  }
+
+  pub fn is_empty(&self) -> bool {
+    self.entries.is_empty()
+  }
+
+  pub fn entries(&self) -> &[Entry] {
+    &self.entries
   }
 
   /// The best-matching entry, or None if nothing shares a word with the question.

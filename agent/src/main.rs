@@ -1,10 +1,7 @@
-//! House greeter agent: runs on a laptop or mini PC next to the Arduino.
+//! House greeter agent: runs on the UNO Q's Linux side, or on a laptop to develop.
 //!
 //! It reads events from the board (or from your keyboard with --simulate),
 //! greets whoever arrives and answers typed questions from the FAQ.
-
-mod faq;
-mod protocol;
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -12,25 +9,25 @@ use std::sync::mpsc;
 use std::time::Duration;
 use std::{env, fs, process, thread};
 
-use faq::Faq;
-use protocol::Event;
+use greeter_agent::DEFAULT_DOCS_DIR;
+use greeter_agent::faq::{self, Faq};
+use greeter_agent::protocol::Event;
 
-const BAUD: u32 = 57_600;
-const DOCS_DIR: &str = concat!(
-  env!("CARGO_MANIFEST_DIR"),
-  "/../docs"
-);
+/// Must match BAUD in firmware/src/main.rs.
+const BAUD: u32 = 115_200;
 
 const USAGE: &str = "\
 house greeter agent
 
 usage:
   greeter-agent --simulate       no board needed: type events or questions
-  greeter-agent --port <path>    read events from the Arduino over USB serial
-  greeter-agent --list-ports     show serial ports, to find the Arduino
+  greeter-agent --port <path>    read events from the microcontroller
+                                 (on the UNO Q itself: --port /dev/ttyHS1)
+  greeter-agent --list-ports     show serial ports
 
 options:
-  --faq <path>    FAQ file (default: docs/faq.local.md, else docs/faq.example.md)
+  --docs <dir>    folder with the FAQ and greetings (default: the repo's docs/)
+  --faq <path>    FAQ file (default: <docs>/faq.local.md, else <docs>/faq.example.md)
 ";
 
 /// Everything the agent reacts to, wherever it came from.
@@ -57,8 +54,15 @@ fn main() {
     return;
   }
 
-  let faq = load_faq(flag_value("--faq").map(PathBuf::from));
-  let greetings = load_greetings();
+  let docs = flag_value("--docs").map_or_else(
+    || PathBuf::from(DEFAULT_DOCS_DIR),
+    PathBuf::from,
+  );
+  let faq = load_faq(
+    &docs,
+    flag_value("--faq").map(PathBuf::from),
+  );
+  let greetings = load_greetings(&docs);
   let (tx, rx) = mpsc::channel::<Input>();
 
   if args
@@ -93,7 +97,7 @@ fn main() {
       Input::Event(Event::PttUp) => println!("[board] stopped listening"),
       Input::Question(q) => match faq.answer(&q) {
         Some(entry) => say(&entry.answer),
-        None => say("I don't know that one yet. Find a host and they'll help you out."),
+        None => say(faq::NO_ANSWER),
       },
     }
   }
@@ -104,12 +108,8 @@ fn say(text: &str) {
   println!("greeter: {text}");
 }
 
-fn load_faq(path: Option<PathBuf>) -> Faq {
-  let docs = Path::new(DOCS_DIR);
-  let path = path.unwrap_or_else(|| {
-    let local = docs.join("faq.local.md");
-    if local.exists() { local } else { docs.join("faq.example.md") }
-  });
+fn load_faq(docs: &Path, path: Option<PathBuf>) -> Faq {
+  let path = path.unwrap_or_else(|| faq::default_path(docs));
   match fs::read_to_string(&path) {
     Ok(text) => {
       let faq = Faq::parse(&text);
@@ -131,8 +131,8 @@ fn load_faq(path: Option<PathBuf>) -> Faq {
 }
 
 /// One greeting per line in docs/greetings.txt; lines starting with # are comments.
-fn load_greetings() -> Vec<String> {
-  let lines: Vec<String> = fs::read_to_string(Path::new(DOCS_DIR).join("greetings.txt"))
+fn load_greetings(docs: &Path) -> Vec<String> {
+  let lines: Vec<String> = fs::read_to_string(docs.join("greetings.txt"))
     .unwrap_or_default()
     .lines()
     .map(str::trim)

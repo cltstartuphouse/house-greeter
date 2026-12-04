@@ -1,22 +1,35 @@
 # agent
 
-Rust that runs on a laptop or mini PC next to the Arduino. It reads events from the [firmware](../firmware/README.md), greets whoever arrives and answers questions from the FAQ.
+Rust that runs on the Arduino UNO Q's Linux side, or on a laptop for development. It reads events from the [firmware](../firmware/README.md), greets whoever arrives and answers questions from the FAQ.
 
-## Run it
+## On a laptop
 
 From the repo root, with [mise](https://mise.jdx.dev):
 
 ```bash
 mise install
-mise run agent:sim                          # no board needed: type events and questions
-mise run ports                              # find the Arduino's port
-mise run agent:run /dev/cu.usbmodemXXXX     # with the board plugged in
+mise run agent:sim    # no board needed: type events and questions
 mise run test
 ```
 
 Without mise: install [rustup](https://rustup.rs), then `cargo run -- --simulate` in this folder.
 
-In `--simulate` mode, type `arrival`, `clear`, `ptt down` or `ptt up` to act like the board, or type a question. With the board attached, you can type a question at any time.
+In `--simulate` mode, type `arrival`, `clear`, `ptt down` or `ptt up` to act like the board, or type a question.
+
+## On the UNO Q
+
+The board has no Rust toolchain. The agent cross-compiles on your machine (with zig as the linker) and is copied over USB-C with adb.
+
+```bash
+mise run setup              # adb
+mise run agent:deploy       # build, then copy to ~/house-greeter on the board
+mise run firmware:flash     # the microcontroller side (see firmware/README.md first)
+mise run board:router-stop  # free /dev/ttyHS1 from Arduino's router (asks for the board's password)
+mise run board:agent        # run it; type a question any time
+mise run board:router-start # when you're done: give the port back to App Lab
+```
+
+The private answers go in `~/house-greeter/docs/faq.local.md` **on the board**. Copy `faq.example.md` there and fill it in. It never goes in the repo.
 
 ## Where things live
 
@@ -30,7 +43,7 @@ In `--simulate` mode, type `arrival`, `clear`, `ptt down` or `ptt up` to act lik
 
 ## Protocol: board to agent
 
-57600 baud, one event per line.
+115200 baud, one event per line, over `/dev/ttyHS1` on the UNO Q.
 
 | Line | Meaning |
 | --- | --- |

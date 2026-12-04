@@ -1,23 +1,24 @@
 # Install everything: `mise install && mise run setup`. See all tasks: `mise tasks`.
 
 [tools]
-rust = "stable"          # agent/ (firmware/ pins its own nightly, see below)
-"cargo:ravedude" = "0.3" # flashes the Arduino with `cargo run`
-taplo = "0.10.0"         # formats TOML files
-
-[settings]
-# Lets firmware/rust-toolchain.toml pick the nightly the AVR build needs.
-idiomatic_version_file_enable_tools = ["rust"]
+# agent/ builds for your machine; firmware/ for the UNO Q's STM32U585 (Cortex-M33).
+# The board's Linux side is aarch64-unknown-linux-gnu: the agent cross-compiles to it.
+rust = { version = "stable", targets = "thumbv8m.main-none-eabihf,aarch64-unknown-linux-gnu", components = "rustfmt,clippy" }
+# zig is the cross linker for the board's Linux; cargo-zigbuild drives it.
+zig = "0.17.1"
+"cargo:cargo-zigbuild" = "0.24.1"
+# Formats TOML files.
+taplo = "0.10.0"
 
 [tasks.setup]
-description = "Install the AVR compiler and flasher (not available through mise)"
+description = "Check for adb, which reaches the UNO Q over USB-C (not available through mise)"
 run = '''
-if command -v avr-gcc >/dev/null && command -v avrdude >/dev/null; then
-  echo "avr-gcc and avrdude are already installed."
+if command -v adb >/dev/null; then
+  echo "adb is installed. Plug in the UNO Q and run: adb devices"
 elif [ "$(uname)" = Darwin ]; then
-  brew tap osx-cross/avr && brew install avr-gcc avrdude
+  brew install --cask android-platform-tools
 else
-  echo "Run: sudo apt install gcc-avr avr-libc avrdude pkg-config"
+  echo "Run: sudo apt install adb"
 fi
 '''
 
@@ -27,40 +28,72 @@ dir = "agent"
 run = "cargo run -- --simulate"
 
 [tasks."agent:run"]
-description = "Run the agent against the board: mise run agent:run /dev/cu.usbmodemXXXX"
+description = "Run the agent against a serial port: mise run agent:run /dev/ttyHS1"
 dir = "agent"
 run = "cargo run -- --port"
 
+[tasks."server:run"]
+description = "Run the HTTP API on http://127.0.0.1:8080 (GREETER_ADDR, GREETER_DOCS to change)"
+dir = "server"
+run = "cargo run"
+
 [tasks.ports]
-description = "List serial ports to find the Arduino"
+description = "List serial ports"
 dir = "agent"
 run = "cargo run -q -- --list-ports"
 
-[tasks."firmware:check"]
-description = "Type-check the firmware (no board or avr-gcc needed)"
+[tasks."firmware:build"]
+description = "Build the firmware (no board needed)"
 dir = "firmware"
-# `env -u` drops mise's stable toolchain so firmware/rust-toolchain.toml's nightly is used.
-run = "env -u RUSTUP_TOOLCHAIN cargo check"
+run = "cargo build --release"
 
 [tasks."firmware:flash"]
-description = "Build the firmware, flash the plugged-in Arduino and open its serial console"
-dir = "firmware"
-run = "env -u RUSTUP_TOOLCHAIN cargo run --release"
+description = "Build the firmware and flash the UNO Q's microcontroller over adb"
+run = "firmware/scripts/flash.sh"
+
+[tasks."board:shell"]
+description = "Open a shell on the UNO Q's Linux side over USB-C"
+run = "adb shell"
+
+[tasks."agent:deploy"]
+description = "Cross-compile the agent and copy it to ~/house-greeter on the UNO Q"
+run = "agent/scripts/deploy.sh"
+
+[tasks."board:agent"]
+description = "Run the deployed agent on the UNO Q, reading the microcontroller (stop the router first)"
+run = "adb shell -t 'cd ~/house-greeter && ./greeter-agent --docs docs --port /dev/ttyHS1'"
+
+# Arduino's router owns /dev/ttyHS1 until it's stopped. Stopping it also stops App Lab
+# talking to the microcontroller; board:router-start gives it back. Both ask for the
+# board's password. The GPIO lines are what the router's own service sets: 37 low,
+# then 70 high, which tells the microcontroller Linux is ready.
+[tasks."board:router-stop"]
+description = "Stop Arduino's router so the agent can use /dev/ttyHS1 (asks for the board's password)"
+run = "adb shell -t 'sudo systemctl stop arduino-router-serial arduino-router && gpioset -c /dev/gpiochip1 -t0 37=0 && gpioset -c /dev/gpiochip1 -t0 70=1'"
+
+[tasks."board:router-start"]
+description = "Give /dev/ttyHS1 back to Arduino's router and App Lab (asks for the board's password)"
+run = "adb shell -t 'sudo systemctl start arduino-router arduino-router-serial'"
 
 [tasks.format]
 description = "Format the Rust (rustfmt.toml) and TOML (taplo.toml) files"
-run = ["cd agent && cargo fmt", "cd firmware && env -u RUSTUP_TOOLCHAIN cargo fmt", "taplo format"]
+run = [
+  "cd agent && cargo fmt",
+  "cd server && cargo fmt",
+  "cd firmware && cargo fmt",
+  "taplo format",
+]
 
 [tasks."format:check"]
 description = "Check formatting without changing anything"
 run = [
   "cd agent && cargo fmt --check",
-  "cd firmware && env -u RUSTUP_TOOLCHAIN cargo fmt --check",
+  "cd server && cargo fmt --check",
+  "cd firmware && cargo fmt --check",
   "taplo format --check",
 ]
 
 [tasks.test]
-description = "Run the agent's tests and check the firmware"
-depends = ["firmware:check"]
-dir = "agent"
-run = "cargo test"
+description = "Run the agent's and server's tests and build the firmware"
+depends = ["firmware:build"]
+run = ["cd agent && cargo test", "cd server && cargo test"]

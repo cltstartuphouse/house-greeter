@@ -10,28 +10,22 @@ test = false
 bench = false
 
 [dependencies]
+# The UNO Q's microcontroller is an STM32U585 in the AI (BGA169) package.
+embassy-stm32 = { version = "0.6.0", features = [
+  "stm32u585ai",
+  "rt",
+  "memory-x",
+  "time-driver-any",
+  "exti",
+] }
+embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread"] }
+embassy-time = { version = "0.5.1", features = ["tick-hz-32_768"] }
+embassy-futures = "0.1.2"
+cortex-m = { version = "0.7.7", features = ["inline-asm", "critical-section-single-core"] }
+cortex-m-rt = "0.7.5"
 panic-halt = "1.0.0"
-ufmt = "0.2.0"
-nb = "1.1.0"
-embedded-hal = "1.0"
-
-# avr-hal isn't on crates.io, so it's pinned to a commit.
-# To use a different board, change the feature (e.g. "arduino-nano", "arduino-mega2560"),
-# plus target-cpu in .cargo/config.toml and board in Ravedude.toml.
-[dependencies.arduino-hal]
-git = "https://github.com/rahix/avr-hal"
-rev = "0bbec46f7cfee8542f89f0257619d76cddbf835b"
-features = ["arduino-uno"]
-
-# AVRs have very little program memory, so build small.
-[profile.dev]
-panic = "abort"
-lto = true
-opt-level = "s"
 
 [profile.release]
-panic = "abort"
-codegen-units = 1
-debug = true
+debug = 2
 lto = true
 opt-level = "s"
