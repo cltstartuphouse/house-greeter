@@ -179,6 +179,16 @@ adb forward tcp:8080 tcp:8080
 
 The real FAQ answers (the wifi password and so on) go in `~/house-greeter/docs/faq.local.md` **on the board**, never in the repo.
 
+### Unplug it
+
+The board is a small Linux computer, so shut it down before pulling its power:
+
+```bash
+mise run board:poweroff   # tells you when it's safe to unplug
+```
+
+Plugged into any USB-C power supply, it boots, rejoins the Wi-Fi it knows and starts the greeter by itself (with `board:install` done). The network may give it a new address. With the board on USB, `adb shell hostname -I` shows it.
+
 ### Flash the microcontroller
 
 ```bash
@@ -219,6 +229,7 @@ All of them run from the repo root. `mise tasks` lists them too.
 | `mise run board:wifi` | Joins the Wi-Fi in `environments/.env` and prints the board's address |
 | `mise run deploy` | Copies the agent and server to the board |
 | `mise run board:install` / `board:uninstall` | Starts the greeter at every boot, or gives the board back to Arduino's router |
+| `mise run board:poweroff` | Shuts the board down and tells you when it's safe to unplug |
 | `mise run board:logs` | Follows the greeter's logs on the board |
 | `mise run board:server` | Runs the web page on the board, in your terminal |
 | `mise run firmware:flash` | Flashes the microcontroller |

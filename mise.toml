@@ -107,6 +107,10 @@ run = "scripts/services.sh uninstall"
 description = "Follow the greeter's logs on the board (Ctrl-C to stop)"
 run = "adb shell journalctl -u greeter-server -u greeter-agent -f"
 
+[tasks."board:poweroff"]
+description = "Shut the UNO Q down cleanly and say when it's safe to unplug"
+run = "scripts/poweroff.sh"
+
 [tasks."board:wifi"]
 description = "Put the UNO Q on Wi-Fi (WIFI_SSID and WIFI_PASSWORD in environments/.env)"
 run = "scripts/wifi.sh"
