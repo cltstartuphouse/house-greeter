@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLT Startup House Greeter</title>
+<style>
+:root {
+  --bg: #f3f5f4; --surface: #ffffff; --ink: #17211f; --muted: #56635f;
+  --line: #d3dad7; --accent: #0a6b60; --on-accent: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111817; --surface: #1a2321; --ink: #e7edeb; --muted: #9daaa6;
+    --line: #2f3b38; --accent: #5fcdbd; --on-accent: #0c1513;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 17px; line-height: 1.5;
+}
+main { max-width: 520px; margin: 0 auto; padding: 28px 18px 48px; display: flex; flex-direction: column; gap: 20px; }
+h1 { margin: 0; font-size: 1.6rem; line-height: 1.2; }
+p { margin: 0; }
+.sub { color: var(--muted); }
+#answer {
+  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  border-radius: 8px; padding: 16px 18px; min-height: 96px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+#answer-title { font-weight: 600; }
+#answer-text { white-space: pre-line; overflow-wrap: anywhere; }
+#menu { display: flex; flex-direction: column; gap: 10px; }
+button {
+  font: inherit; font-weight: 600; text-align: left; width: 100%;
+  padding: 16px 18px; border-radius: 8px; cursor: pointer;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+}
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+button:active { transform: translateY(1px); }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: 0.6; cursor: wait; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Welcome to CLT Startup House</h1>
+    <p class="sub">Tap a question. The answer shows here and the greeter says it out loud.</p>
+  </header>
+
+  <section id="answer" aria-live="polite">
+    <span id="answer-title">Hi there.</span>
+    <span id="answer-text">Pick a question below.</span>
+  </section>
+
+  <div id="menu">
+    <button class="primary" data-name="hello" type="button">Say hello</button>
+  </div>
+</main>
+
+<script>
+const titleEl = document.getElementById('answer-title');
+const textEl = document.getElementById('answer-text');
+const menu = document.getElementById('menu');
+
+async function go(name, button) {
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch('/api/go/' + encodeURIComponent(name), { method: 'POST' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Something went wrong.');
+    titleEl.textContent = data.title;
+    textEl.textContent = data.answer;
+  } catch (error) {
+    titleEl.textContent = 'The greeter is not answering.';
+    textEl.textContent = 'Check that you are on the house wifi, then try again. Or ask a host.';
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+menu.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-name]');
+  if (button) go(button.dataset.name, button);
+});
+
+async function start() {
+  try {
+    const items = await (await fetch('/api/menu')).json();
+    for (const item of items) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.name = item.name;
+      button.textContent = item.title;
+      menu.appendChild(button);
+    }
+  } catch (error) {
+    textEl.textContent = 'Could not load the questions. Ask a host.';
+  }
+  // A tag or QR code can link straight to a question: /?q=wifi or /?q=hello
+  const asked = new URLSearchParams(location.search).get('q');
+  if (asked && /^[a-z0-9-]{1,60}$/.test(asked)) go(asked);
+}
+start();
+</script>
+</body>
+</html>

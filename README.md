@@ -46,6 +46,7 @@ sensor, button ─▶│ STM32U585 (firmware/) ──/dev/ttyHS1──▶ Linux 
 - **[firmware/](firmware/README.md)** runs on the microcontroller, in Rust with Embassy. It senses and sends events, and knows nothing about who is there.
 - **[agent/](agent/README.md)** runs on the board's Linux side. It greets people and answers questions. Anything that needs the network or a lot of memory goes here. It also runs on a laptop, with no board, in `--simulate` mode.
 - **[server/](server/README.md)** is a small HTTP API (axum) that answers questions from the same FAQ, for anything that wants to ask the greeter over the network.
+- **[web/](web/README.md)** is the page a visitor's phone opens from an NFC tag or QR code, in plain Python. Tapping a question shows the answer on the phone and says it through the speaker. It also reads today's events from the public calendar.
 
 ## Run it
 
