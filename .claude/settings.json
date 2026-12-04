@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(mise run test)",
+      "Bash(mise run format)",
+      "Bash(mise run format:check)",
+      "Bash(mise run firmware:build)",
+      "Bash(mise run agent:sim)",
+      "Bash(mise tasks)",
+      "Bash(cargo build:*)",
+      "Bash(cargo check:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo test:*)",
+      "Bash(adb devices:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./environments/.env)",
+      "Read(./docs/faq.local.md)"
+    ]
+  }
+}

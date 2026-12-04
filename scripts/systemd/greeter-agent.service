@@ -1,0 +1,21 @@
+# The greeter's agent, reading the microcontroller on /dev/ttyHS1, started at boot.
+# Arduino's router wants the same port, so the two conflict: starting one stops the other.
+# Installed by `mise run board:install`, removed by `mise run board:uninstall`.
+[Unit]
+Description=House greeter: reads the microcontroller on /dev/ttyHS1
+Conflicts=arduino-router.service arduino-router-serial.service
+After=arduino-router.service arduino-router-serial.service
+
+[Service]
+User=arduino
+WorkingDirectory=/home/arduino/house-greeter
+# What the router's own service sets: 37 low, then 70 high, which tells the
+# microcontroller Linux is ready.
+ExecStartPre=/usr/bin/gpioset -c /dev/gpiochip1 -t0 37=0
+ExecStartPre=/usr/bin/gpioset -c /dev/gpiochip1 -t0 70=1
+ExecStart=/home/arduino/house-greeter/greeter-agent --docs docs --port /dev/ttyHS1
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

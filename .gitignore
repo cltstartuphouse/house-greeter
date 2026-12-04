@@ -11,6 +11,7 @@ secrets.*
 *.pfx
 
 # Dependencies and builds
+target/
 node_modules/
 dist/
 build/
@@ -44,3 +45,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# Claude
+.claude/settings.local.json
+.claude/projects
+# agents' worktrees
+.claude/worktrees/
