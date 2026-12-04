@@ -10,6 +10,11 @@ zig = "0.17.1"
 # Formats TOML files.
 taplo = "0.10.0"
 
+[env]
+# Passwords for the board's tasks (environments/.env.example says which). git ignores .env;
+# a missing file is fine, and redact hides the values in task output.
+_.file = { path = "environments/.env", redact = true }
+
 [tasks.setup]
 description = "Check for adb, which reaches the UNO Q over USB-C (not available through mise)"
 run = '''
@@ -63,21 +68,36 @@ run = "scripts/deploy.sh"
 description = "Run the deployed server on the UNO Q, reachable from the house network on port 8080"
 run = "adb shell -t 'cd ~/house-greeter && GREETER_ADDR=0.0.0.0:8080 GREETER_DOCS=docs ./greeter-server'"
 
+[tasks."board:link-check"]
+description = "Reset the microcontroller and show what it sends over /dev/ttyHS1 (stop the router first)"
+run = "scripts/link-check.sh"
+
+[tasks."firmware:restore"]
+description = "Put Arduino's own firmware back on the microcontroller from the local backup"
+run = "firmware/scripts/restore-arduino.sh"
+
 [tasks."board:agent"]
 description = "Run the deployed agent on the UNO Q, reading the microcontroller (stop the router first)"
 run = "adb shell -t 'cd ~/house-greeter && ./greeter-agent --docs docs --port /dev/ttyHS1'"
 
 # Arduino's router owns /dev/ttyHS1 until it's stopped. Stopping it also stops App Lab
-# talking to the microcontroller; board:router-start gives it back. Both ask for the
-# board's password. The GPIO lines are what the router's own service sets: 37 low,
-# then 70 high, which tells the microcontroller Linux is ready.
+# talking to the microcontroller; board:router-start gives it back. Both use BOARD_PASSWORD
+# from environments/.env, or ask for the board's password.
 [tasks."board:router-stop"]
-description = "Stop Arduino's router so the agent can use /dev/ttyHS1 (asks for the board's password)"
-run = "adb shell -t 'sudo systemctl stop arduino-router-serial arduino-router && gpioset -c /dev/gpiochip1 -t0 37=0 && gpioset -c /dev/gpiochip1 -t0 70=1'"
+description = "Stop Arduino's router so the greeter can use /dev/ttyHS1"
+run = "scripts/router.sh stop"
 
 [tasks."board:router-start"]
-description = "Give /dev/ttyHS1 back to Arduino's router and App Lab (asks for the board's password)"
-run = "adb shell -t 'sudo systemctl start arduino-router arduino-router-serial'"
+description = "Give /dev/ttyHS1 back to Arduino's router and App Lab"
+run = "scripts/router.sh start"
+
+[tasks."board:set-password"]
+description = "Give a brand-new board's arduino user a password (BOARD_PASSWORD in environments/.env)"
+run = "scripts/set-password.sh"
+
+[tasks."board:wifi"]
+description = "Put the UNO Q on Wi-Fi (WIFI_SSID and WIFI_PASSWORD in environments/.env)"
+run = "scripts/wifi.sh"
 
 [tasks.format]
 description = "Format the Rust (rustfmt.toml) and TOML (taplo.toml) files"

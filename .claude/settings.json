@@ -18,6 +18,7 @@
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
+      "Read(./environments/.env)",
       "Read(./docs/faq.local.md)"
     ]
   }

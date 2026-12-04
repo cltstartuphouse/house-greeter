@@ -101,7 +101,8 @@ Arduino UNO Q
 | [agent/](agent/README.md) | Reads events from the microcontroller, greets people and answers typed questions. Also holds the FAQ matching and greetings that the server shares. | The board's Linux side, or a laptop with `--simulate` |
 | [server/](server/README.md) | The web page (Leptos, rendered on the server as plain HTML) and a small JSON API (axum). | The board's Linux side, or a laptop |
 | [docs/](docs/) | The FAQ and greeting lines both programs read | |
-| [scripts/](scripts/) | `deploy.sh`: builds the agent and server and copies them to the board | |
+| [scripts/](scripts/) | The board tasks' scripts: deploy, Wi-Fi, the router hand-over, the link check | Your computer |
+| [environments/](environments/.env.example) | `.env.example` lists the passwords the board tasks use. Your filled-in copy, `.env`, stays on your machine. | |
 
 Today the agent and the server run side by side and don't talk to each other. The web page covers what the missing sensor and button would do.
 
@@ -128,6 +129,30 @@ adb devices           # the board should be listed
 mise run board:shell  # a shell on the board
 ```
 
+### Save the board's passwords
+
+Some board tasks need the board's password, and `board:wifi` needs the Wi-Fi password. Save them once in `environments/.env`, which git ignores:
+
+```bash
+cp environments/.env.example environments/.env   # then fill it in
+```
+
+[environments/.env.example](environments/.env.example) says what each value is. mise loads the file into every task and hides the values in task output. Without the file, the tasks ask for passwords instead.
+
+A brand-new board has no password, and sudo won't work until it has one. Choose one, put it in `BOARD_PASSWORD`, and run this once:
+
+```bash
+mise run board:set-password
+```
+
+### Get it on Wi-Fi
+
+```bash
+mise run board:wifi   # joins WIFI_SSID from environments/.env, then prints the board's address
+```
+
+Pick the network the people using the page are on. Guest networks often stop devices from seeing each other. If the page won't load from a phone on the guest network, use the house network.
+
 ### Put the greeter on it
 
 ```bash
@@ -135,7 +160,7 @@ mise run deploy        # builds the agent and server, copies them to ~/house-gre
 mise run board:server  # the web page on port 8080, for the whole network
 ```
 
-The board isn't on Wi-Fi yet. Until it is, forward the port and open http://localhost:8080 on the computer it's plugged into:
+Then open `http://<the board's address>:8080` from any device on the same network. Without Wi-Fi, forward the port and open http://localhost:8080 on the computer the board is plugged into:
 
 ```bash
 adb forward tcp:8080 tcp:8080
@@ -149,14 +174,15 @@ The real FAQ answers (the wifi password and so on) go in `~/house-greeter/docs/f
 mise run firmware:flash
 ```
 
-The microcontroller has no programming port of its own, so the board's Linux side flashes it. This replaces Arduino's own firmware, so **Arduino App Lab won't work on that board** until Arduino's firmware goes back on. A backup was taken before the first flash and is kept out of the repo.
+The microcontroller has no programming port of its own, so the board's Linux side flashes it. This replaces Arduino's own firmware, so **Arduino App Lab won't work on that board** until Arduino's firmware goes back on. A backup was taken before the first flash and is kept out of the repo. `mise run firmware:restore` writes it back. It needs that backup file in `firmware/backup/`, which only exists on the machine that took it.
 
 ### Use the link between the two chips
 
-The microcontroller talks to Linux over `/dev/ttyHS1`, which Arduino's router service normally holds. Both of these ask for the board's password:
+The microcontroller talks to Linux over `/dev/ttyHS1`, which Arduino's router service normally holds. The router tasks use `BOARD_PASSWORD`, or ask for it:
 
 ```bash
 mise run board:router-stop   # free the port
+mise run board:link-check    # reset the microcontroller and show what it sends ("ready")
 mise run board:agent         # run the agent, reading the microcontroller
 mise run board:router-start  # when you're done: give the port back to App Lab
 ```
@@ -178,10 +204,14 @@ All of them run from the repo root. `mise tasks` lists them too.
 | **With the board plugged in** | |
 | `mise run setup` | Installs `adb` if needed |
 | `mise run board:shell` | A shell on the board |
+| `mise run board:set-password` | Gives a brand-new board's `arduino` user the password in `environments/.env` |
+| `mise run board:wifi` | Joins the Wi-Fi in `environments/.env` and prints the board's address |
 | `mise run deploy` | Copies the agent and server to the board |
 | `mise run board:server` | Runs the web page on the board |
 | `mise run firmware:flash` | Flashes the microcontroller |
+| `mise run firmware:restore` | Puts Arduino's own firmware back from the local backup |
 | `mise run board:router-stop` / `board:router-start` | Takes `/dev/ttyHS1` from Arduino's router, or gives it back |
+| `mise run board:link-check` | Resets the microcontroller and shows what it sends |
 | `mise run board:agent` | Runs the agent on the board against the microcontroller |
 | `mise run agent:run <port>`, `mise run ports` | The agent against any serial port, and the list of ports |
 
@@ -216,7 +246,7 @@ The greeter sits at the front door of a place people trust, so these aren't opti
 - **The shelf camera points at the shelf.** It processes frames on the device and stores none.
 - **Public calendar data only.** Event names and times from the house's public calendar. Never guest lists.
 - **Private answers stay private.** The wifi password, door codes and anything else private go in `docs/faq.local.md` on the device, which git ignores. The repo only has [`docs/faq.example.md`](docs/faq.example.md) with placeholders. The API's list of questions (`GET /faq`) never includes answers.
-- **No keys in code.** If you use an AI model, your key goes in a `.env` file, which git ignores.
+- **No keys in code.** Passwords and keys go in `environments/.env`, which git ignores. That includes an AI model's key if you use one.
 
 ## License
 
