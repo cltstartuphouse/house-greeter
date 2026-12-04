@@ -65,7 +65,7 @@ description = "Cross-compile the agent and the server and copy them to ~/house-g
 run = "scripts/deploy.sh"
 
 [tasks."board:server"]
-description = "Run the deployed server on the UNO Q, reachable from the house network on port 8080"
+description = "Run the deployed server on the UNO Q in this terminal, on port 8080 (not with board:install)"
 run = "adb shell -t 'cd ~/house-greeter && GREETER_ADDR=0.0.0.0:8080 GREETER_DOCS=docs ./greeter-server'"
 
 [tasks."board:link-check"]
@@ -77,7 +77,7 @@ description = "Put Arduino's own firmware back on the microcontroller from the l
 run = "firmware/scripts/restore-arduino.sh"
 
 [tasks."board:agent"]
-description = "Run the deployed agent on the UNO Q, reading the microcontroller (stop the router first)"
+description = "Run the deployed agent on the UNO Q in this terminal (stop the router first; not with board:install)"
 run = "adb shell -t 'cd ~/house-greeter && ./greeter-agent --docs docs --port /dev/ttyHS1'"
 
 # Arduino's router owns /dev/ttyHS1 until it's stopped. Stopping it also stops App Lab
@@ -94,6 +94,18 @@ run = "scripts/router.sh start"
 [tasks."board:set-password"]
 description = "Give a brand-new board's arduino user a password (BOARD_PASSWORD in environments/.env)"
 run = "scripts/set-password.sh"
+
+[tasks."board:install"]
+description = "Start the greeter at every boot (systemd), instead of Arduino's router"
+run = "scripts/services.sh install"
+
+[tasks."board:uninstall"]
+description = "Remove the greeter's boot services and give the board back to Arduino's router"
+run = "scripts/services.sh uninstall"
+
+[tasks."board:logs"]
+description = "Follow the greeter's logs on the board (Ctrl-C to stop)"
+run = "adb shell journalctl -u greeter-server -u greeter-agent -f"
 
 [tasks."board:wifi"]
 description = "Put the UNO Q on Wi-Fi (WIFI_SSID and WIFI_PASSWORD in environments/.env)"

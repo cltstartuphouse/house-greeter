@@ -29,7 +29,8 @@ People walk in and don't know where to go, what's on tonight, where the coffee i
 | --- | --- |
 | A web page with a **Someone's here** button (stands in for a door sensor) and a question box | A real sensor or button: the board came without any |
 | Answers from the FAQ, greetings taken in turn | The calendar, a speaker, push-to-talk with a microphone |
-| Agent and server running on the UNO Q, firmware flashed to its microcontroller | The board on Wi-Fi, and the microcontroller's link to Linux tested end to end |
+| The UNO Q on the house Wi-Fi, running the agent and server at every boot | Restoring Arduino's own firmware, tested on the board |
+| Our firmware on its microcontroller, talking to Linux over `/dev/ttyHS1` | The web page and the microcontroller talking to each other |
 
 Everything is written in Rust.
 
@@ -156,9 +157,19 @@ Pick the network the people using the page are on. Guest networks often stop dev
 ### Put the greeter on it
 
 ```bash
-mise run deploy        # builds the agent and server, copies them to ~/house-greeter on the board
-mise run board:server  # the web page on port 8080, for the whole network
+mise run deploy         # builds the agent and server, copies them to ~/house-greeter on the board
+mise run board:install  # once: starts them at every boot
+mise run board:logs     # follow what they're doing (Ctrl-C to stop)
 ```
+
+`board:install` sets up two services that start at boot and restart if they crash:
+
+- **greeter-server**: the web page and API on port 8080.
+- **greeter-agent**: reads the microcontroller on `/dev/ttyHS1`.
+
+Arduino's router no longer starts at boot. It's of no use once our firmware is on the microcontroller. After this, `mise run deploy` restarts the services itself. `mise run board:uninstall` puts the board back the way Arduino ships it.
+
+To try something without installing, `mise run board:server` and `board:agent` run them in your terminal instead.
 
 Then open `http://<the board's address>:8080` from any device on the same network. Without Wi-Fi, forward the port and open http://localhost:8080 on the computer the board is plugged into:
 
@@ -207,12 +218,14 @@ All of them run from the repo root. `mise tasks` lists them too.
 | `mise run board:set-password` | Gives a brand-new board's `arduino` user the password in `environments/.env` |
 | `mise run board:wifi` | Joins the Wi-Fi in `environments/.env` and prints the board's address |
 | `mise run deploy` | Copies the agent and server to the board |
-| `mise run board:server` | Runs the web page on the board |
+| `mise run board:install` / `board:uninstall` | Starts the greeter at every boot, or gives the board back to Arduino's router |
+| `mise run board:logs` | Follows the greeter's logs on the board |
+| `mise run board:server` | Runs the web page on the board, in your terminal |
 | `mise run firmware:flash` | Flashes the microcontroller |
 | `mise run firmware:restore` | Puts Arduino's own firmware back from the local backup |
 | `mise run board:router-stop` / `board:router-start` | Takes `/dev/ttyHS1` from Arduino's router, or gives it back |
 | `mise run board:link-check` | Resets the microcontroller and shows what it sends |
-| `mise run board:agent` | Runs the agent on the board against the microcontroller |
+| `mise run board:agent` | Runs the agent on the board, in your terminal, against the microcontroller |
 | `mise run agent:run <port>`, `mise run ports` | The agent against any serial port, and the list of ports |
 
 ## Contributing
