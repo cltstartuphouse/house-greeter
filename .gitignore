@@ -45,3 +45,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# Claude
+.claude/settings.local.json
+.claude/projects
+# agents' worktrees
+.claude/worktrees/
