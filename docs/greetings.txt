@@ -1,0 +1,4 @@
+# One greeting per line. The greeter takes turns through them.
+# Everyone gets the same greetings: no names. Issue #8 fills these in.
+Welcome to CLT Startup House! Ask me about wifi, parking or coffee.
+Hey, glad you made it. Type a question if you need anything.

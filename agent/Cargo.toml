@@ -1,0 +1,9 @@
+[package]
+name = "greeter-agent"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+# No default features: skips libudev, so it builds on a bare Linux mini PC too.
+serialport = { version = "4.10", default-features = false }

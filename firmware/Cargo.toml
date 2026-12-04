@@ -1,0 +1,37 @@
+[package]
+name = "greeter-firmware"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[[bin]]
+name = "greeter-firmware"
+test = false
+bench = false
+
+[dependencies]
+panic-halt = "1.0.0"
+ufmt = "0.2.0"
+nb = "1.1.0"
+embedded-hal = "1.0"
+
+# avr-hal isn't on crates.io, so it's pinned to a commit.
+# To use a different board, change the feature (e.g. "arduino-nano", "arduino-mega2560"),
+# plus target-cpu in .cargo/config.toml and board in Ravedude.toml.
+[dependencies.arduino-hal]
+git = "https://github.com/rahix/avr-hal"
+rev = "0bbec46f7cfee8542f89f0257619d76cddbf835b"
+features = ["arduino-uno"]
+
+# AVRs have very little program memory, so build small.
+[profile.dev]
+panic = "abort"
+lto = true
+opt-level = "s"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+debug = true
+lto = true
+opt-level = "s"

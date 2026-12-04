@@ -1,0 +1,11 @@
+[build]
+target = "avr-none"
+rustflags = ["-C", "target-cpu=atmega328p"]
+rustdocflags = ["-C", "target-cpu=atmega328p"]
+
+# `cargo run` flashes the board with ravedude.
+[target.'cfg(target_arch = "avr")']
+runner = "ravedude"
+
+[unstable]
+build-std = ["core"]

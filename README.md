@@ -30,7 +30,32 @@ People walk in and don't know where to go, what's on tonight, where the coffee i
 
 ## Hardware
 
-The house has Arduinos you can build with tonight. They belong to the house: build with them here and leave them here. Issue #1 records the exact board and parts. Commit source code only, never compiled firmware.
+The house has Arduinos you can build with tonight. They belong to the house: build with them here and leave them here. Commit source code only, never compiled firmware.
+
+The starting point assumes an **Arduino Uno** with an **HC-SR04 distance sensor** and a **push button**. Confirm this against the boards the house actually has. Switching boards takes three lines (see [firmware/README.md](firmware/README.md)).
+
+## How it fits together
+
+```
+sensor + button ──▶ Arduino (firmware/) ──USB serial──▶ laptop (agent/) ──▶ greeting / answer
+                                         "arrival"            reads docs/faq.local.md,
+                                         "ptt down"           docs/greetings.txt
+```
+
+- **[firmware/](firmware/README.md)** runs on the Arduino. It senses and sends events, and knows nothing about who is there.
+- **[agent/](agent/README.md)** runs on a laptop or mini PC. It greets people and answers questions. Anything that needs the network or a lot of memory goes here.
+
+## Run it
+
+Install [mise](https://mise.jdx.dev), then from the repo root:
+
+```bash
+mise install          # Rust (stable for the agent, pinned nightly for the firmware) and ravedude
+mise run agent:sim    # try the greeter with no board: type "arrival" or a question
+mise run setup        # once, before flashing: avr-gcc and avrdude
+mise run firmware:flash
+mise tasks            # everything else
+```
 
 ## Privacy rules
 

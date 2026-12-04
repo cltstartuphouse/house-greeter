@@ -1,0 +1,52 @@
+# Install everything: `mise install && mise run setup`. See all tasks: `mise tasks`.
+
+[tools]
+rust = "stable"            # agent/ (firmware/ pins its own nightly, see below)
+"cargo:ravedude" = "0.3"   # flashes the Arduino with `cargo run`
+
+[settings]
+# Lets firmware/rust-toolchain.toml pick the nightly the AVR build needs.
+idiomatic_version_file_enable_tools = ["rust"]
+
+[tasks.setup]
+description = "Install the AVR compiler and flasher (not available through mise)"
+run = '''
+if command -v avr-gcc >/dev/null && command -v avrdude >/dev/null; then
+  echo "avr-gcc and avrdude are already installed."
+elif [ "$(uname)" = Darwin ]; then
+  brew tap osx-cross/avr && brew install avr-gcc avrdude
+else
+  echo "Run: sudo apt install gcc-avr avr-libc avrdude pkg-config"
+fi
+'''
+
+[tasks."agent:sim"]
+description = "Run the agent without a board: type events and questions"
+dir = "agent"
+run = "cargo run -- --simulate"
+
+[tasks."agent:run"]
+description = "Run the agent against the board: mise run agent:run /dev/cu.usbmodemXXXX"
+dir = "agent"
+run = "cargo run -- --port"
+
+[tasks.ports]
+description = "List serial ports to find the Arduino"
+dir = "agent"
+run = "cargo run -q -- --list-ports"
+
+[tasks."firmware:check"]
+description = "Type-check the firmware (no board or avr-gcc needed)"
+dir = "firmware"
+run = "env -u RUSTUP_TOOLCHAIN cargo check"  # use firmware/rust-toolchain.toml
+
+[tasks."firmware:flash"]
+description = "Build the firmware, flash the plugged-in Arduino and open its serial console"
+dir = "firmware"
+run = "env -u RUSTUP_TOOLCHAIN cargo run --release"
+
+[tasks.test]
+description = "Run the agent's tests and check the firmware"
+depends = ["firmware:check"]
+dir = "agent"
+run = "cargo test"
