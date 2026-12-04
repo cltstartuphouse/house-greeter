@@ -33,7 +33,7 @@ dir = "agent"
 run = "cargo run -- --port"
 
 [tasks."server:run"]
-description = "Run the HTTP API on http://127.0.0.1:8080 (GREETER_ADDR, GREETER_DOCS to change)"
+description = "Run the web page and API on http://127.0.0.1:8080 (GREETER_ADDR, GREETER_DOCS to change)"
 dir = "server"
 run = "cargo run"
 

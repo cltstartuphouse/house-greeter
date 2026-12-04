@@ -4,11 +4,15 @@ An agent that welcomes people when they walk into CLT Startup House and helps th
 
 The first version gets built by the room at House Jam Nº 6 on Thursday, November 5, 2026, at CLT Startup House in Charlotte. It's open source, and the house keeps using it after tonight.
 
-## The problem
+**Contents:** [About](#about) · [Getting started](#getting-started) · [How it fits together](#how-it-fits-together) · [Working with the board](#working-with-the-board) · [Commands](#commands) · [Contributing](#contributing) · [Privacy rules](#privacy-rules) · [License](#license)
+
+## About
+
+### The problem
 
 People walk in and don't know where to go, what's on tonight, where the coffee is or how to get on the wifi. A host can't be at the door all the time. The greeter can.
 
-## Ideas to start from
+### Ideas to start from
 
 | Idea | What that means |
 | --- | --- |
@@ -19,7 +23,171 @@ People walk in and don't know where to go, what's on tonight, where the coffee i
 
 **Done for tonight** is the smallest thing that runs end to end: someone walks up, the greeter notices and says hello, and it can answer one question.
 
-## Start here
+### Where things stand
+
+| Works today | Not yet |
+| --- | --- |
+| A web page with a **Someone's here** button (stands in for a door sensor) and a question box | A real sensor or button: the board came without any |
+| Answers from the FAQ, greetings taken in turn | The calendar, a speaker, push-to-talk with a microphone |
+| Agent and server running on the UNO Q, firmware flashed to its microcontroller | The board on Wi-Fi, and the microcontroller's link to Linux tested end to end |
+
+Everything is written in Rust.
+
+## Getting started
+
+You don't need the board to start. Everything below runs on your laptop.
+
+### 1. Install the tools
+
+Install [mise](https://mise.jdx.dev), which installs the right versions of everything else. Then, from the repo root:
+
+```bash
+mise install
+```
+
+That gets you Rust (with the targets for the board), zig (to build for the board's Linux) and taplo (to format TOML files).
+
+### 2. Try the greeter
+
+The web page, at http://localhost:8080:
+
+```bash
+mise run server:run
+```
+
+Click **Someone's here** to get a greeting, or ask about parking or coffee.
+
+Or in your terminal:
+
+```bash
+mise run agent:sim
+```
+
+Type `arrival` to act like the door sensor, or type a question. Press Ctrl-D to quit.
+
+### 3. Make a change
+
+Good first changes need no Rust at all:
+
+- **Greetings:** [docs/greetings.txt](docs/greetings.txt), one per line.
+- **Answers:** [docs/faq.example.md](docs/faq.example.md). Each `## Heading` is a question, and the text under it is the answer. Keep private answers out of it (see [Privacy rules](#privacy-rules)).
+
+Restart `server:run` or `agent:sim` to see your change. Before you commit:
+
+```bash
+mise run format   # formats Rust and TOML
+mise run test     # runs the tests and builds the firmware
+```
+
+Then see [Contributing](#contributing) for how to open a pull request.
+
+## How it fits together
+
+```
+Arduino UNO Q
+├─ STM32U585 microcontroller: firmware/
+│     reads the sensor and button (none yet), sends "arrival", "ptt down", ...
+│        │
+│        ▼  /dev/ttyHS1
+└─ Debian Linux
+      agent/   greets people and answers questions in a terminal
+      server/  the web page and API: "Someone's here" button, question box
+      both read docs/ (the FAQ and greetings)
+```
+
+| Folder | What it is | Runs on |
+| --- | --- | --- |
+| [firmware/](firmware/README.md) | Rust with [Embassy](https://embassy.dev). It reads the door sensor and button and sends events like `arrival` to Linux. It knows nothing about who is there. | The board's STM32U585 microcontroller |
+| [agent/](agent/README.md) | Reads events from the microcontroller, greets people and answers typed questions. Also holds the FAQ matching and greetings that the server shares. | The board's Linux side, or a laptop with `--simulate` |
+| [server/](server/README.md) | The web page (Leptos, rendered on the server as plain HTML) and a small JSON API (axum). | The board's Linux side, or a laptop |
+| [docs/](docs/) | The FAQ and greeting lines both programs read | |
+| [scripts/](scripts/) | `deploy.sh`: builds the agent and server and copies them to the board | |
+
+Today the agent and the server run side by side and don't talk to each other. The web page covers what the missing sensor and button would do.
+
+## Working with the board
+
+### Hardware
+
+The house has Arduinos you can build with tonight. They belong to the house: build with them here and leave them here. Commit source code only, never compiled firmware.
+
+The greeter runs on an **[Arduino UNO Q](https://docs.arduino.cc/hardware/uno-q/)** (the 4 GB model). It's two computers on one board:
+
+- a Qualcomm chip running **Debian Linux**, where the agent and the server run
+- an **STM32U585 microcontroller**, where the firmware runs and sensors would connect
+
+The board came with **no sensor or button**. The firmware is ready for an HC-SR04 distance sensor and a push button for when parts arrive. Wiring is in [firmware/README.md](firmware/README.md).
+
+### Connect
+
+Plug the board into your computer with USB-C. You reach its Linux side with `adb`:
+
+```bash
+mise run setup        # once: installs adb if you don't have it
+adb devices           # the board should be listed
+mise run board:shell  # a shell on the board
+```
+
+### Put the greeter on it
+
+```bash
+mise run deploy        # builds the agent and server, copies them to ~/house-greeter on the board
+mise run board:server  # the web page on port 8080, for the whole network
+```
+
+The board isn't on Wi-Fi yet. Until it is, forward the port and open http://localhost:8080 on the computer it's plugged into:
+
+```bash
+adb forward tcp:8080 tcp:8080
+```
+
+The real FAQ answers (the wifi password and so on) go in `~/house-greeter/docs/faq.local.md` **on the board**, never in the repo.
+
+### Flash the microcontroller
+
+```bash
+mise run firmware:flash
+```
+
+The microcontroller has no programming port of its own, so the board's Linux side flashes it. This replaces Arduino's own firmware, so **Arduino App Lab won't work on that board** until Arduino's firmware goes back on. A backup was taken before the first flash and is kept out of the repo.
+
+### Use the link between the two chips
+
+The microcontroller talks to Linux over `/dev/ttyHS1`, which Arduino's router service normally holds. Both of these ask for the board's password:
+
+```bash
+mise run board:router-stop   # free the port
+mise run board:agent         # run the agent, reading the microcontroller
+mise run board:router-start  # when you're done: give the port back to App Lab
+```
+
+More detail: [firmware/README.md](firmware/README.md), [agent/README.md](agent/README.md#on-the-uno-q), [server/README.md](server/README.md#on-the-uno-q).
+
+## Commands
+
+All of them run from the repo root. `mise tasks` lists them too.
+
+| Command | What it does |
+| --- | --- |
+| **On your laptop** | |
+| `mise run server:run` | The web page and API on http://localhost:8080 |
+| `mise run agent:sim` | The greeter in your terminal, no board needed |
+| `mise run test` | The agent's and server's tests, plus a firmware build |
+| `mise run format` | Formats Rust and TOML (`format:check` only checks) |
+| `mise run firmware:build` | Builds the firmware without a board |
+| **With the board plugged in** | |
+| `mise run setup` | Installs `adb` if needed |
+| `mise run board:shell` | A shell on the board |
+| `mise run deploy` | Copies the agent and server to the board |
+| `mise run board:server` | Runs the web page on the board |
+| `mise run firmware:flash` | Flashes the microcontroller |
+| `mise run board:router-stop` / `board:router-start` | Takes `/dev/ttyHS1` from Arduino's router, or gives it back |
+| `mise run board:agent` | Runs the agent on the board against the microcontroller |
+| `mise run agent:run <port>`, `mise run ports` | The agent against any serial port, and the list of ports |
+
+## Contributing
+
+### Start here
 
 1. Read [CONTRIBUTING.md](CONTRIBUTING.md). It has a no-terminal path if you've never used git.
 2. Pick an issue labeled for your level and comment "I'm on this":
@@ -28,40 +196,15 @@ People walk in and don't know where to go, what's on tonight, where the coffee i
    - [`level: advanced`](https://github.com/cltstartuphouse/house-greeter/issues?q=is%3Aissue+is%3Aopen+label%3A%22level%3A+advanced%22): the board, the architecture and presence detection
 3. Issue #1, "Pick the board and the architecture," merges first. Until it does, work on the FAQ and greeting lines or pair with that group.
 
-## Hardware
+### Code style
 
-The house has Arduinos you can build with tonight. They belong to the house: build with them here and leave them here. Commit source code only, never compiled firmware.
+- Rust is formatted with `rustfmt.toml` and TOML with `taplo.toml`. Run `mise run format` before you commit.
+- `.editorconfig` sets 2-space indents and UTF-8 for any editor that supports it.
+- `.claude/settings.json` holds shared settings for Claude Code. Your own settings go in `.claude/settings.local.json`, which git ignores.
 
-The greeter runs on an **[Arduino UNO Q](https://docs.arduino.cc/hardware/uno-q/)** (the 4 GB model). It's two computers on one board: a Qualcomm chip running Debian Linux, and an STM32U585 microcontroller for the sensors. Starting parts: an **HC-SR04 distance sensor** and a **push button**. Wiring is in [firmware/README.md](firmware/README.md).
+### How changes land
 
-## How it fits together
-
-```
-                 ┌──────────────────────── Arduino UNO Q ────────────────────────┐
-sensor, button ─▶│ STM32U585 (firmware/) ──/dev/ttyHS1──▶ Linux (agent/) ─▶ greeting / answer
-                 │  "arrival", "ptt down"                  reads docs/faq.local.md │
-                 └───────────────────────────────────────────────────────────────┘
-```
-
-- **[firmware/](firmware/README.md)** runs on the microcontroller, in Rust with Embassy. It senses and sends events, and knows nothing about who is there.
-- **[agent/](agent/README.md)** runs on the board's Linux side. It greets people and answers questions. Anything that needs the network or a lot of memory goes here. It also runs on a laptop, with no board, in `--simulate` mode.
-- **[server/](server/README.md)** serves the greeter's web page (Leptos, rendered on the server) and a small JSON API (axum). The page's **Someone's here** button and question box answer from the same FAQ and greetings.
-
-## Run it
-
-Install [mise](https://mise.jdx.dev), then from the repo root:
-
-```bash
-mise install          # Rust with both board targets, the cross-linker and taplo
-mise run agent:sim    # try the greeter with no board: type "arrival" or a question
-mise run setup        # once: adb, to reach the board over USB-C
-mise run deploy       # put the agent and server on the board
-mise run server:run   # the web page and API on http://localhost:8080
-mise run format       # before you commit: Rust (rustfmt.toml) and TOML (taplo.toml)
-mise tasks            # everything else
-```
-
-To run the whole thing on the board, see [agent/README.md](agent/README.md#on-the-uno-q).
+Fork the repo, make your change on a branch and open a pull request into `main`. Automated checks run on every pull request, and a maintainer reviews and merges. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## Privacy rules
 
@@ -72,12 +215,8 @@ The greeter sits at the front door of a place people trust, so these aren't opti
 - **Push-to-talk only.** No always-on microphone.
 - **The shelf camera points at the shelf.** It processes frames on the device and stores none.
 - **Public calendar data only.** Event names and times from the house's public calendar. Never guest lists.
-- **Private answers stay private.** The wifi password, door codes and anything else private go in `docs/faq.local.md` on the device, which git ignores. The repo only has [`docs/faq.example.md`](docs/faq.example.md) with placeholders.
+- **Private answers stay private.** The wifi password, door codes and anything else private go in `docs/faq.local.md` on the device, which git ignores. The repo only has [`docs/faq.example.md`](docs/faq.example.md) with placeholders. The API's list of questions (`GET /faq`) never includes answers.
 - **No keys in code.** If you use an AI model, your key goes in a `.env` file, which git ignores.
-
-## How changes land
-
-Fork the repo, make your change on a branch and open a pull request into `main`. Automated checks run on every pull request, and a maintainer reviews and merges. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
 
